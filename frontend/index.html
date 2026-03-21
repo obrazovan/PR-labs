@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ToDo List Lab3</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <div class="page">
+        <section class="card">
+            <h1>Список задач</h1>
+            <div class="quote-row">
+                <p class="subtitle">«Не забывай о своих делах.» — Напоминание</p>
+                <button class="quote-next" type="button" onclick="nextQuote()" aria-label="Следующая цитата">→</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2 id="formTitle">Добавить задачу</h2>
+            <div class="form-grid">
+                <input id="title" placeholder="Название">
+                <input id="desc" placeholder="Описание">
+            </div>
+            <div class="actions">
+                <button id="submitBtn" class="btn-primary" onclick="handleSave()">Добавить</button>
+                <button id="cancelBtn" class="btn-ghost" style="display:none;" onclick="resetForm()">Отмена</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>Список задач</h2>
+            <div class="table-wrap">
+                <table id="taskTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Заголовок</th>
+                            <th>Действия</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const API = 'http://localhost:5000/tasks';
+        let currentEditId = null; // Переменная для хранения ID редактируемой задачи
+        const quotes = [
+            { text: 'Как обычно, крайний срок - вчера!', author: 'Илай Локер' },
+            { text: 'Еще один день на работе - еще одна украденная ручка.', author: 'Гомер Симпсон' },
+            { text: 'Работать нужно не 12 часов, а головой!', author: 'Стив Джобс' },
+            { text: '80% успеха - это появиться в нужном месте в нужное время.', author: 'Вуди Аллен' },
+            { text: 'Либо вы управляете вашим днем, либо день управляет вами.', author: 'Джим Рон' },
+            { text: 'Если вы думаете, что на что-то способны, вы правы; если думаете, что у вас ничего не получится - вы тоже правы.', author: 'Генри Форд' },
+            { text: 'Успех - это способность идти от поражения к поражению, не теряя оптимизма.', author: 'Уинстон Черчилль' },
+            { text: 'Лучше быть уверенным в хорошем результате, чем надеяться на отличный.', author: 'Уоррен Баффет' },
+            { text: 'Если вам предлагают место в ракетоносителе, не спрашивайте, что за место! Просто займите его.', author: 'Шерил Сэндберг' },
+            { text: 'Они спрашивают: «Как ты можешь управиться со всеми делами за 15 минут?» Я отвечаю: «Это просто. Надо не терять ни единой секунды».', author: 'Ричард Брэнсон' },
+            { text: 'Я не жертва обстоятельств, я - результат моих решений.', author: 'Стивен Кови' },
+            { text: 'Я не провалил тест. Я просто нашел сто способов написать его неправильно.', author: 'Бенджамин Франклин' },
+            { text: 'Никогда не делает ошибок только тот, кто не пробует ничего нового.', author: 'Альберт Эйнштейн' }
+        ];
+        let quoteIndex = 0;
+
+        function renderQuote(quote) {
+            return `«${quote.text}» — ${quote.author}`;
+        }
+
+        function rotateQuote() {
+            const subtitle = document.querySelector('.subtitle');
+            if (!subtitle) return;
+            subtitle.textContent = renderQuote(quotes[quoteIndex]);
+            quoteIndex = (quoteIndex + 1) % quotes.length;
+        }
+
+        function nextQuote() {
+            rotateQuote();
+        }
+
+        // 1. Получение всех задач (READ)
+        async function loadTasks() {
+            const r = await fetch(API);
+            const tasks = await r.json();
+            const tbody = document.querySelector('#taskTable tbody');
+            tbody.innerHTML = '';
+            tasks.forEach(t => {
+                tbody.innerHTML += `<tr>
+                    <td>${t.id}</td>
+                    <td>${t.title}</td>
+                    <td>
+                        <div class="row-actions">
+                            <button class="btn-ghost" onclick="viewTask(${t.id})">Детали</button>
+                            <button class="btn-primary" onclick="prepareEdit(${t.id})">Редактировать</button>
+                            <button class="btn-danger" onclick="deleteTask(${t.id})">Удалить</button>
+                        </div>
+                    </td>
+                </tr>`;
+            });
+        }
+
+        // 2. Логика сохранения (CREATE или UPDATE)
+        async function handleSave() {
+            const title = document.getElementById('title').value;
+            const description = document.getElementById('desc').value;
+
+            if (currentEditId) {
+                // Если мы в режиме редактирования (PUT)
+                await fetch(`${API}/${currentEditId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, description })
+                });
+            } else {
+                // Если мы создаем новую задачу (POST)
+                await fetch(API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, description })
+                });
+            }
+            resetForm();
+            loadTasks();
+        }
+
+        // 3. Подготовка к редактированию (GET by ID)
+        async function prepareEdit(id) {
+            const r = await fetch(`${API}/${id}`);
+            const t = await r.json();
+
+            document.getElementById('title').value = t.title;
+            document.getElementById('desc').value = t.description;
+
+            currentEditId = id;
+            document.getElementById('formTitle').innerText = 'Редактировать задачу №' + id;
+            document.getElementById('submitBtn').innerText = 'Сохранить изменения';
+            document.getElementById('cancelBtn').style.display = 'inline';
+        }
+
+        // 4. Удаление (DELETE)
+        async function deleteTask(id) {
+            if (confirm('Удалить задачу?')) {
+                await fetch(`${API}/${id}`, { method: 'DELETE' });
+                loadTasks();
+            }
+        }
+
+        // 5. Детальный просмотр (GET by ID)
+        async function viewTask(id) {
+            const r = await fetch(`${API}/${id}`);
+            const t = await r.json();
+            alert(`ID: ${t.id}\nНазвание: ${t.title}\nОписание: ${t.description}\nСтатус: ${t.status ? 'Завершено' : 'В процессе'}`);
+        }
+
+        function resetForm() {
+            currentEditId = null;
+            document.getElementById('title').value = '';
+            document.getElementById('desc').value = '';
+            document.getElementById('formTitle').innerText = 'Добавить задачу';
+            document.getElementById('submitBtn').innerText = 'Добавить';
+            document.getElementById('cancelBtn').style.display = 'none';
+        }
+
+        rotateQuote();
+        setInterval(rotateQuote, 10000);
+        loadTasks();
+    </script>
+</body>
+
+</html>
