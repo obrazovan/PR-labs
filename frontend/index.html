@@ -48,10 +48,21 @@
                 </table>
             </div>
         </section>
+
+        <section class="card">
+            <h2>Мониторинг почтового ящика</h2>
+            <div class="actions">
+                <button class="btn-ghost" onclick="checkIMAP()">Проверить IMAP</button>
+                <button class="btn-ghost" onclick="checkPOP3()">Проверить POP3</button>
+            </div>
+            <p id="mailStatus" class="subtitle" style="margin-top: 10px;">Пока нет данных.</p>
+            <ul id="mailList"></ul>
+        </section>
     </div>
 
     <script>
-        const API = 'http://localhost:5000/tasks';
+        const BASE_API = 'http://localhost:5000';
+        const API = `${BASE_API}/tasks`;
         let currentEditId = null; // Переменная для хранения ID редактируемой задачи
         const quotes = [
             { text: 'Как обычно, крайний срок - вчера!', author: 'Илай Локер' },
@@ -98,12 +109,65 @@
                     <td>
                         <div class="row-actions">
                             <button class="btn-ghost" onclick="viewTask(${t.id})">Детали</button>
+                            <button class="btn-ghost" onclick="sendEmail(${t.id})">Email</button>
                             <button class="btn-primary" onclick="prepareEdit(${t.id})">Редактировать</button>
                             <button class="btn-danger" onclick="deleteTask(${t.id})">Удалить</button>
                         </div>
                     </td>
                 </tr>`;
             });
+        }
+
+        async function sendEmail(id) {
+            try {
+                const r = await fetch(`${API}/${id}/send-email`, { method: 'POST' });
+                const data = await r.json();
+                if (!r.ok) {
+                    throw new Error(data.error || 'Не удалось отправить письмо');
+                }
+                alert(data.message || 'Письмо отправлено');
+            } catch (e) {
+                alert(`Ошибка отправки: ${e.message}`);
+            }
+        }
+
+        async function checkIMAP() {
+            const status = document.getElementById('mailStatus');
+            const list = document.getElementById('mailList');
+            try {
+                const r = await fetch(`${BASE_API}/emails/imap`);
+                const data = await r.json();
+                if (!r.ok) {
+                    throw new Error(data.error || 'Ошибка IMAP');
+                }
+
+                status.textContent = `IMAP: найдено писем: ${data.emails.length}`;
+                list.innerHTML = '';
+                data.emails.forEach(item => {
+                    list.innerHTML += `<li>${item}</li>`;
+                });
+            } catch (e) {
+                status.textContent = `IMAP ошибка: ${e.message}`;
+                list.innerHTML = '';
+            }
+        }
+
+        async function checkPOP3() {
+            const status = document.getElementById('mailStatus');
+            const list = document.getElementById('mailList');
+            try {
+                const r = await fetch(`${BASE_API}/emails/pop3`);
+                const data = await r.json();
+                if (!r.ok) {
+                    throw new Error(data.error || 'Ошибка POP3');
+                }
+
+                status.textContent = `POP3: сообщений ${data.message_count}, общий размер ${data.total_size} байт`;
+                list.innerHTML = '';
+            } catch (e) {
+                status.textContent = `POP3 ошибка: ${e.message}`;
+                list.innerHTML = '';
+            }
         }
 
         // 2. Логика сохранения (CREATE или UPDATE)
