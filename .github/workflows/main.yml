@@ -1,0 +1,72 @@
+name: Build and Test Lab6
+
+# запускаем при каждом пуше в main
+on:
+  push:
+    branches: [ "lab6" ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v3
+
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+    # создаем сеть для контейнеров
+    - name: Setup network and services
+      run: |
+        docker network create app-net
+        
+        # БД
+        docker build -t app-db ./db
+        docker run -d --name db-service --network app-net -e MYSQL_ROOT_PASSWORD=pass app-db
+        
+        # Почта
+        docker build -t app-mail ./mail
+        docker run -d --name mail-service --network app-net app-mail
+        
+        # даем бд время инициализироваться
+        sleep 15
+
+    # собираем бэкенд и фронтенд, запускаем их
+    - name: Build app services
+      run: |
+        # API
+        docker build -t app-backend ./backend
+        docker run -d --name backend --network app-net -p 5000:5000 app-backend
+        
+        # UI
+        docker build -t app-frontend ./frontend
+        docker run -d --name frontend --network app-net -p 8080:80 app-frontend
+        
+        sleep 5
+
+    # проверяем что хотя бы основное работает
+    - name: Quick test
+      run: |
+        curl -v http://localhost:5000/tasks || exit 1
+        curl -I http://localhost:8080 || exit 1
+
+    # если всё ок, кидаем образы в docker hub
+    - name: Push images
+      run: |
+        docker tag app-backend ${{ secrets.DOCKERHUB_USERNAME }}/todo-backend:latest
+        docker tag app-frontend ${{ secrets.DOCKERHUB_USERNAME }}/todo-frontend:latest
+        
+        docker push ${{ secrets.DOCKERHUB_USERNAME }}/todo-backend:latest
+        docker push ${{ secrets.DOCKERHUB_USERNAME }}/todo-frontend:latest
+
+    # чистим контейнеры, вычищаем за собой
+    - name: Cleanup
+      if: always()
+      run: |
+        docker stop frontend backend mail-service db-service || true
+        docker rm frontend backend mail-service db-service || true
+        docker network rm app-net || true
