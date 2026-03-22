@@ -5,9 +5,11 @@ from email.mime.text import MIMEText
 from flask import Flask, request, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
+from flask_socketio import SocketIO
 
 app = Flask(__name__)
 CORS(app) # Чтобы фронтенд мог делать запросы к API
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode='eventlet')
 
 # Подключение к контейнеру db-service
 app.config['SQLALCHEMY_DATABASE_URI'] = 'mysql+pymysql://root:pass@db-service/todo_db'
@@ -41,6 +43,7 @@ def create_task():
     new_task = Task(title=data['title'], description=data.get('description', ''))
     db.session.add(new_task)
     db.session.commit()
+    socketio.emit('task_updated', {'data': 'refresh'}, namespace='/')
     return jsonify({"id": new_task.id}), 201
 
 @app.route('/tasks/<int:id>', methods=['PUT'])
@@ -51,6 +54,7 @@ def update_task(id):
     t.description = data.get('description', t.description)
     t.status = data.get('status', t.status)
     db.session.commit()
+    socketio.emit('task_updated', {'data': 'refresh'}, namespace='/')
     return jsonify({"message": "Updated"})
 
 @app.route('/tasks/<int:id>', methods=['DELETE'])
@@ -58,6 +62,7 @@ def delete_task(id):
     t = Task.query.get_or_404(id)
     db.session.delete(t)
     db.session.commit()
+    socketio.emit('task_updated', {'data': 'refresh'}, namespace='/')
     return '', 204
 
 
@@ -129,4 +134,4 @@ def check_pop3():
         return jsonify({'error': str(e)}), 500
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+    socketio.run(app, host='0.0.0.0', port=5000)

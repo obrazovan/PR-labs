@@ -60,8 +60,24 @@
         </section>
     </div>
 
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <script>
         const BASE_API = 'http://localhost:5000';
+        const socket = io(BASE_API);
+
+        socket.on('connect', () => {
+            console.log('Socket connected:', socket.id);
+        });
+
+        socket.on('connect_error', (err) => {
+            console.error('Socket connection error:', err.message);
+        });
+
+        // Слушаем событие от сервера
+        socket.on('task_updated', () => {
+            console.log('Данные изменились, обновляю список...');
+            loadTasks();
+        });
         const API = `${BASE_API}/tasks`;
         let currentEditId = null; // Переменная для хранения ID редактируемой задачи
         const quotes = [
